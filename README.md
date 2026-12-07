@@ -18,7 +18,7 @@ Nach der einmaligen Einrichtung braucht Lokal KI kein Internet mehr.
 
 ## Installation
 
-1. `Lokal KI.exe` unter [Releases](../../releases) herunterladen.
+1. `Lokal-KI.exe` unter [Releases](../../releases) herunterladen.
 2. In einen eigenen, leeren Ordner legen und starten. Liegt sie zwischen anderen Dateien (z. B. in „Downloads“),
    bietet sie selbst an, einen Ordner „Lokal KI“ anzulegen.
 3. Der Einrichtungs-Assistent fragt nach privater oder geschäftlicher Nutzung, zeigt die Modelle mit Größe und
