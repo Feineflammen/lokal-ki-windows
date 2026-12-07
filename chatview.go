@@ -71,10 +71,9 @@ type thumb struct {
 
 func (a *App) transcriptWidget() Widget {
 	return ScrollView{
-		AssignTo:        &a.chat.transcript,
-		HorizontalFixed: true,
-		Background:      sharedBrush{colorPage},
-		Layout:          VBox{Margins: Margins{Left: 14, Top: 12, Right: 14, Bottom: 12}, Spacing: 16},
+		AssignTo:   &a.chat.transcript,
+		Background: sharedBrush{colorPage},
+		Layout:     VBox{Margins: Margins{Left: 14, Top: 12, Right: 14, Bottom: 12}, Spacing: 16},
 	}
 }
 
@@ -196,8 +195,8 @@ func (a *App) chatRebuild(toBottom bool) {
 }
 
 // chatCreate legt Bausteine am Ende des Verlaufs an und richtet ihre Textfelder ein.
+// Die Textfelder melden sich beim Zusammenbauen der Bausteine in pendingEdits an.
 func (a *App) chatCreate(widgets ...Widget) {
-	a.chat.pendingEdits = nil
 	for _, w := range widgets {
 		if err := w.Create(NewBuilder(a.chat.transcript)); err != nil {
 			a.chat.status.SetText("Anzeigefehler: " + err.Error())
@@ -225,18 +224,19 @@ func chatEmptyHint() Widget {
 }
 
 // textBlock ist ein markierbares, schreibgeschütztes Textfeld, das so hoch wird wie sein Text.
-func (a *App) textBlock(text string, code bool) Widget {
+func (a *App) textBlock(text string, code bool, bg walk.Color) Widget {
 	ref := new(*walk.TextEdit)
 	a.chat.pendingEdits = append(a.chat.pendingEdits, ref)
 	font := Font{Family: "Segoe UI", PointSize: 11}
 	if code {
 		font = Font{Family: "Consolas", PointSize: 10}
 	}
-	return TextEdit{AssignTo: ref, Text: crlf(text), ReadOnly: true, Font: font, MaxLength: 0x7FFFFFFE}
+	// Eigener Hintergrund nötig: walk erbt ihn bei Textfeldern nicht vom umgebenden Baustein.
+	return TextEdit{AssignTo: ref, Text: crlf(text), ReadOnly: true, Font: font, MaxLength: 0x7FFFFFFE, Background: sharedBrush{bg}}
 }
 
 // contentWidgets zerlegt eine Antwort in Text und Codeblöcke (```).
-func (a *App) contentWidgets(content string) []Widget {
+func (a *App) contentWidgets(content string, bg walk.Color) []Widget {
 	var widgets []Widget
 	parts := strings.Split(content, "```")
 	for i, part := range parts {
@@ -252,13 +252,13 @@ func (a *App) contentWidgets(content string) []Widget {
 			widgets = append(widgets, Composite{
 				Background: sharedBrush{colorCode},
 				Layout:     VBox{Margins: Margins{Left: 8, Top: 6, Right: 8, Bottom: 6}},
-				Children:   []Widget{a.textBlock(part, true)},
+				Children:   []Widget{a.textBlock(part, true, colorCode)},
 			})
 			continue
 		}
 		part = strings.TrimSpace(readableMarkdown(part))
 		if part != "" {
-			widgets = append(widgets, a.textBlock(part, false))
+			widgets = append(widgets, a.textBlock(part, false, bg))
 		}
 	}
 	return widgets
@@ -276,7 +276,7 @@ func (a *App) chatMessageWidget(c *Chat, m ChatEntry, used map[string]bool) Widg
 	}
 	if m.Role == "user" {
 		children := []Widget{header(strings.TrimSuffix("Du · "+when, " · "))}
-		children = append(children, a.contentWidgets(text)...)
+		children = append(children, a.contentWidgets(text, colorUser)...)
 		return Composite{
 			Layout: HBox{MarginsZero: true},
 			Children: []Widget{
@@ -298,7 +298,7 @@ func (a *App) chatMessageWidget(c *Chat, m ChatEntry, used map[string]bool) Widg
 		name = "Bild"
 	}
 	children := []Widget{header(strings.TrimSuffix(name+" · "+when, " · "))}
-	children = append(children, a.contentWidgets(text)...)
+	children = append(children, a.contentWidgets(text, colorPage)...)
 	if len(images) > 0 {
 		var cards []Widget
 		ref := a.imagePath(m.Ref)
@@ -465,7 +465,7 @@ func (a *App) chatStartAnswer(model string) {
 	header := header(llmLabel(model) + " · " + time.Now().Format("15:04"))
 	a.chat.stick = atBottom(a.chat.transcript) || a.chat.stick
 	w := Composite{Layout: VBox{Margins: Margins{Left: 2, Right: 2}, Spacing: 6}, Children: []Widget{header,
-		TextEdit{AssignTo: ref, ReadOnly: true, Font: Font{Family: "Segoe UI", PointSize: 11}, MaxLength: 0x7FFFFFFE}}}
+		TextEdit{AssignTo: ref, ReadOnly: true, Font: Font{Family: "Segoe UI", PointSize: 11}, MaxLength: 0x7FFFFFFE, Background: sharedBrush{colorPage}}}}
 	a.chatCreate(w)
 	if te := *ref; te != nil {
 		prepareBubble(te, a.chat.transcript.Handle())
@@ -581,6 +581,7 @@ func prepareBubble(te *walk.TextEdit, scroller win.HWND) {
 	h := te.Handle()
 	style := win.GetWindowLong(h, win.GWL_EXSTYLE)
 	win.SetWindowLong(h, win.GWL_EXSTYLE, style&^int32(win.WS_EX_CLIENTEDGE))
+	win.SetWindowLong(h, win.GWL_STYLE, win.GetWindowLong(h, win.GWL_STYLE)&^int32(win.WS_BORDER))
 	win.SetWindowPos(h, 0, 0, 0, 0, 0, win.SWP_FRAMECHANGED|win.SWP_NOMOVE|win.SWP_NOSIZE|win.SWP_NOZORDER|win.SWP_NOACTIVATE)
 	te.SetCompactHeight(true)
 	subclassWheel(h, scroller)
